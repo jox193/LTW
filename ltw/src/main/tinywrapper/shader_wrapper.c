@@ -67,6 +67,10 @@ void glBindFragDataLocation( 	GLuint program,
     if(program_info == NULL || colorNumber >= MAX_DRAWBUFFERS) return;
     // Insert binding name at the specific index
     GLchar** pname = &program_info->colorbindings[colorNumber];
+    if(*pname != NULL) {
+        free(*pname);
+        *pname = NULL;
+    }
     if(asprintf(pname, "%s", name) == -1) {
         *pname = NULL;
     }
@@ -104,21 +108,26 @@ void glLinkProgram(GLuint program) {
         printf("LTWShdrWp: failed to patch frag data location due to missing shader info\n");
         goto fallthrough;
     }
+    bool hasBindings = false;
+    for(GLuint i = 0; i < MAX_DRAWBUFFERS; i++) {
+        if(program_info->colorbindings[i] != NULL) {
+            hasBindings = true;
+            break;
+        }
+    }
+    if(!hasBindings || shader->source == NULL) {
+        goto fallthrough;
+    }
     int nsrc_size = (int)(strlen(shader->source) + 1);
     char* new_source = malloc(nsrc_size);
+    if(new_source == NULL) {
+        goto fallthrough;
+    }
     memcpy(new_source, shader->source, nsrc_size);
-    bool changesMade = false;
     for(GLuint i = 0; i < MAX_DRAWBUFFERS; i++) {
         const char* colorbind = program_info->colorbindings[i];
         if(colorbind == NULL) continue;
         insert_fragout_pos(new_source, &nsrc_size, colorbind, i);
-        changesMade = true;
-    }
-    if(!changesMade) {
-        free(new_source);
-        goto fallthrough;
-    }else {
-        //printf("\n\n\nShader Result POST PATCH\n%s\n\n\n", new_source);
     }
     const GLchar* const_source = (const GLchar*)new_source;
     GLuint patched_shader = es3_functions.glCreateShader(GL_FRAGMENT_SHADER);
@@ -129,17 +138,24 @@ void glLinkProgram(GLuint program) {
     }
     es3_functions.glShaderSource(patched_shader, 1, &const_source, NULL);
     es3_functions.glCompileShader(patched_shader);
-    free(new_source);
     GLint compileStatus;
     es3_functions.glGetShaderiv(patched_shader, GL_COMPILE_STATUS, &compileStatus);
     if(compileStatus != GL_TRUE) {
-        GLint logSize;
+        GLint logSize = 0;
         es3_functions.glGetShaderiv(patched_shader, GL_INFO_LOG_LENGTH, &logSize);
-        GLchar log[logSize];
-        es3_functions.glGetShaderInfoLog(patched_shader, logSize, NULL, log);
-        printf("LTWShdrWp: failed to compile patched fragment shader, using default. Log:\n\n%s\n\nShader content:\n\n%s\n\n", log, const_source);
+        if(logSize > 0) {
+            GLchar* log = malloc((size_t)logSize);
+            if(log != NULL) {
+                es3_functions.glGetShaderInfoLog(patched_shader, logSize, NULL, log);
+                printf("LTWShdrWp: failed to compile patched fragment shader, using default. Log:\n\n%s\n\nShader content:\n\n%s\n\n", log, const_source);
+                free(log);
+            }
+        }
+        es3_functions.glDeleteShader(patched_shader);
+        free(new_source);
         goto fallthrough;
     }
+    free(new_source);
     es3_functions.glDetachShader(program, program_info->frag_shader);
     es3_functions.glAttachShader(program, patched_shader);
     es3_functions.glLinkProgram(program);
@@ -187,7 +203,9 @@ void glShaderSource(GLuint shader, GLsizei count, const GLchar *const*string, co
     GLchar* target_string = malloc((target_length + 1) * sizeof(GLchar));
     size_t offset = 0;
     for(GLsizei i = 0; i < count; i++) {
-        memcpy(&target_string[offset], string[i], SRC_LEN(i));
+        size_t chunk_len = (size_t)(SRC_LEN(i));
+        memcpy(&target_string[offset], string[i], chunk_len);
+        offset += chunk_len;
     }
     target_string[target_length] = 0;
 

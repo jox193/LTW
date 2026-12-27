@@ -3,6 +3,11 @@ project(LTW VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 
+# Performance & RAM optimizations (safe IEEE flags, no -ffast-math)
+if(CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
+    add_compile_options(-O3 -DNDEBUG -fomit-frame-pointer -ffunction-sections -fdata-sections -fno-math-errno -fno-trapping-math)
+endif()
+
 find_package(Git QUIET)
 
 add_library(ltw SHARED basevertex.c blending.c egl.c framebuffer.c env.c glformats.c license_notice.c main.c multidraw.c of_buffer_copier.c proc.c query.c shader_wrapper.c string_utils.c stubs.c unpack.c vertexattrib.c fast_swapbuffers.c)
@@ -11,7 +16,7 @@ add_subdirectory(unordered_map)
 add_subdirectory(vgpu_shaderconv)
 add_subdirectory(glsl_optimizer)
 
-target_link_options(ltw PUBLIC  -Wl,--version-script=${CMAKE_SOURCE_DIR}/version.script -ffunction-sections -fdata-sections -flto -Wl,--gc-sections)
+target_link_options(ltw PUBLIC  -Wl,--version-script=${CMAKE_SOURCE_DIR}/version.script -ffunction-sections -fdata-sections -flto -Wl,--gc-sections -Wl,--strip-debug)
 
 string(TIMESTAMP BUILD_DATE "%d.%m.%y")
 target_compile_definitions(ltw PRIVATE BUILD_DATE="${BUILD_DATE}")

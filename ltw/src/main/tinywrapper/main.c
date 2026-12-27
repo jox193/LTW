@@ -655,7 +655,7 @@ void glClearTexSubImageARB(uint texture, int level,
 static bool noerror;
 
 __attribute((constructor)) void init_noerror() {
-    noerror = env_istrue("LIBGL_NOERROR");
+    noerror = env_istrue_d("LIBGL_NOERROR", true);
     debug = env_istrue("LTW_DEBUG");
     never_flush_buffers = env_istrue_d("LTW_NEVER_FLUSH_BUFFERS", true);
     coherent_dynamic_storage = env_istrue_d("LTW_COHERENT_DYNAMIC_STORAGE", true);
